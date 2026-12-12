@@ -1885,30 +1885,42 @@
         }
       }
 
-      function copyTextToClipboard(text, successMsg) {
-        var copied = false;
+      // คัดลอกข้อความ: ใช้ Clipboard API ก่อน (iOS Safari ต้องเรียกจากการกดปุ่มโดยตรง) แล้วค่อยใช้วิธีสำรอง
+      function legacyCopy(text) {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        // readonly + ขนาดฟอนต์ 16px กันแป้นพิมพ์เด้งและหน้าจอซูมบน iOS
+        ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;padding:0;border:0;opacity:0;font-size:16px;';
+        document.body.appendChild(ta);
+        var done = false;
         try {
-          var tempInput = document.createElement('textarea');
-          tempInput.value = text;
-          tempInput.style.position = 'fixed';
-          tempInput.style.left = '-9999px';
-          document.body.appendChild(tempInput);
-          tempInput.select();
-          copied = document.execCommand('copy');
-          document.body.removeChild(tempInput);
+          ta.focus({ preventScroll: true });
+          ta.select();
+          ta.setSelectionRange(0, text.length);
+          done = document.execCommand('copy');
         } catch (e) {
-          copied = false;
+          done = false;
         }
-        if (copied) {
-          showToast(successMsg, 'success');
-        } else if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).then(function () {
-            showToast(successMsg, 'success');
-          }).catch(function () {
-            showToast('กรุณาคัดลอกข้อความด้วยตนเอง', 'error');
-          });
-        } else {
+        document.body.removeChild(ta);
+        return done;
+      }
+
+      function copyTextToClipboard(text, successMsg) {
+        function ok() { showToast(successMsg, 'success'); }
+        function manual() {
+          // วิธีสุดท้าย: แสดงข้อความให้กดค้างแล้วคัดลอกเอง
+          try { window.prompt('กดค้างที่ข้อความแล้วเลือกคัดลอก', text); } catch (e) {}
           showToast('กรุณาคัดลอกข้อความด้วยตนเอง', 'error');
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(ok, function () {
+            if (legacyCopy(text)) ok(); else manual();
+          });
+        } else if (legacyCopy(text)) {
+          ok();
+        } else {
+          manual();
         }
       }
 
